@@ -154,11 +154,25 @@ export function parsePickingList(items) {
   const pages = [...new Set(all.map((it) => it.page))];
   let cols = null;
   for (const p of pages) {
-    const lines = groupLines(all.filter((it) => it.page === p));
-    for (const line of lines) {
+    // 머리글 아래 글자만 모음 (머리글이 앞 페이지에 있으면 이 페이지 전체)
+    let body = [];
+    for (const line of groupLines(all.filter((it) => it.page === p))) {
       const head = findHeader(line);
-      if (head) { cols = head; continue; }
-      if (!cols) continue;
+      if (head) { cols = head; body = []; continue; }
+      if (cols) body.push(...line);
+    }
+    if (!cols) continue;
+    // 품번 글자를 줄의 기준으로 삼고, 다른 글자는 높이가 가장 가까운 품번 줄에 붙임.
+    // 파렛트 칸처럼 위아래 두 줄로 적힌 칸("10파레트" / "(각 64)")이 줄을 쪼개지 않게 함
+    const anchors = body.filter((it) => nearestCol(it, cols) === 'code' && /\d{6,}/.test(it.str));
+    const groups = anchors.map((a) => ({ y: a.y, items: [] }));
+    for (const it of body) {
+      let best = null;
+      for (const g of groups) if (!best || Math.abs(g.y - it.y) < Math.abs(best.y - it.y)) best = g;
+      if (best && Math.abs(best.y - it.y) < 12) best.items.push(it);
+    }
+    for (const g of groups) {
+      const line = g.items.sort((a, b) => a.x - b.x);
       const cell = {};
       for (const it of line) {
         const k = nearestCol(it, cols);
