@@ -3,7 +3,7 @@
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs';
 import {
   parsePickingList, parseCertName, matchCert, storageOf, sortRows, outputName,
-  duplicateKeys, findQuantity,
+  mergeDuplicates, findQuantity,
 } from './logic.js';
 
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
@@ -89,6 +89,9 @@ async function run() {
       ...badBox.map((r) => `· ${r.code} ${r.name} (${r.exp}) – BOX: ${r.boxText || '빈칸'}`)]);
   }
 
+  // 같은 품번·소비기한 줄은 파렛트 적재량 때문에 나뉜 것 → 수량을 합쳐 성적서 한 개로
+  pl.rows = mergeDuplicates(pl.rows);
+
   // 성적서 이름 읽기
   const certs = [];
   const badNames = [];
@@ -99,11 +102,10 @@ async function run() {
 
   // 짝짓기
   const kind = pl.rows.some((r) => storageOf(r.name) === '냉장') ? '냉장' : '상온';
-  const dups = duplicateKeys(pl.rows);
   const results = pl.rows.map((row) => {
     const m = matchCert(row, certs);
     const notes = [...m.notes];
-    if (dups.has(row.code + '|' + row.exp)) notes.push('같은 품목·소비기한 중복 줄');
+    if (row.merged > 1) notes.push(`같은 품목·소비기한 ${row.merged}줄 수량 합침`);
     return { row, cert: m.cert, notes };
   });
   const order = sortRows(pl.rows, kind);

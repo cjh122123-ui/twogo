@@ -121,11 +121,26 @@ export function outputName(shipDate, kind) {
   return `${dateToYYMMDD(shipDate)} 투썸 (${kind}제품).pdf`;
 }
 
-// 같은 품목·소비기한 중복 줄 찾기
-export function duplicateKeys(rows) {
-  const count = {};
-  rows.forEach((r) => { const k = r.code + '|' + r.exp; count[k] = (count[k] || 0) + 1; });
-  return new Set(Object.keys(count).filter((k) => count[k] > 1));
+// 같은 품목(품번)·같은 소비기한 줄 합치기.
+// 파렛트 적재량 때문에 한 품목이 여러 줄로 나뉜 것이므로 BOX 수량을 더해 한 줄로 만듦.
+// 소비기한이 다르면 따로 둠. 순서는 처음 나온 줄 기준. merged = 합친 줄 수
+export function mergeDuplicates(rows) {
+  const out = [];
+  const byKey = new Map();
+  for (const r of rows) {
+    const k = r.code + '|' + r.exp;
+    const m = byKey.get(k);
+    if (m) {
+      m.box += r.box;
+      m.boxText = String(m.box);
+      m.merged += 1;
+    } else {
+      const copy = { ...r, merged: 1 };
+      byKey.set(k, copy);
+      out.push(copy);
+    }
+  }
+  return out;
 }
 
 // ---- 피킹리스트 읽기 ----
