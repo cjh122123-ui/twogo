@@ -265,7 +265,8 @@ export function findQuantity(items) {
   const { i, at } = boxHits[0];
   const it = items[i];
   const before = it.str.slice(0, at);
-  let num = before.match(/(\d+)\s*$/);
+  // 숫자와 "Box" 사이에 한글이 끼어 있으면 무시 (예: 띄어쓰기가 글자층에 "라"로 잘못 들어간 "10라BOX")
+  let num = before.match(/(\d+)[\s\u3131-\u318E\uAC00-\uD7A3]*$/);
   if (num) {
     return check(num[1], { item: it, start: num.index, end: num.index + num[1].length });
   }

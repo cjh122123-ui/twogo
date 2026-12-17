@@ -182,9 +182,11 @@ function writeQuantity(page, target, box, fallback) {
   const canOwn = own && [...text].every((ch) => target.font.chars.has(ch) && own.width(ch) > 0);
   // 글자 폭: 원래 글꼴 폭표가 있으면 그것으로, 없으면 Helvetica 비율로 나눔
   const W = own ? (s) => [...s].reduce((a, ch) => a + own.width(ch), 0) : (s) => fallback.widthOfTextAtSize(s, 1000);
-  const total = W(item.str) || 1;
-  const x0 = item.x + item.w * W(item.str.slice(0, start)) / total;
-  const x1 = item.x + item.w * W(item.str.slice(0, end)) / total;
+  // 숫자와 "Box" 사이에 낀 한글은 실제로는 띄어쓰기 글자가 잘못 읽힌 것 → 폭을 띄어쓰기로 계산
+  const str = item.str.replace(/[\u3131-\u318E\uAC00-\uD7A3]/g, ' ');
+  const total = W(str) || 1;
+  const x0 = item.x + item.w * W(str.slice(0, start)) / total;
+  const x1 = item.x + item.w * W(str.slice(0, end)) / total;
   const size = item.size;
   page.drawRectangle({
     x: x0 - size * 0.05, y: item.baseline - size * 0.2,
