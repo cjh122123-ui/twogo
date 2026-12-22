@@ -143,6 +143,39 @@ export function mergeDuplicates(rows) {
   return out;
 }
 
+// ---- 맨 뒤 수량 계산 페이지 (기획서 6-10) ----
+// 품명에 words가 모두 들어 있으면 BOX 수량에 times를 곱함. 위에서부터 먼저 맞는 것 사용
+export const CALC_RULES = [
+  { words: ['핸드드립'], times: 30 },
+  { words: ['스틱커피'], times: 12 },
+  { words: ['보틀', '500ml'], times: 3 },
+  { words: ['바닐라'], times: 6 },
+  { words: ['초콜릿'], times: 6 },
+];
+
+// 계산 페이지에 적을 품명: △와 뒤쪽 규격(8g*5p*30c 등)을 뺌. 500ml는 남김
+export function shortName(name) {
+  const s = String(name).replace(/[△▲]/g, '').replace(/_/g, ' ');
+  const cut = s.replace(/[\s*x]*\d+(\.\d+)?\s*[gp](?![a-z]).*$/i, '');
+  return (cut.trim() || s).replace(/\s+/g, ' ').trim();
+}
+
+// 줄 목록 → {lines: 적을 글 목록, noRule: 곱할 숫자가 정해지지 않은 줄}
+export function calcLines(rows) {
+  const lines = [], noRule = [];
+  const names = rows.map((r) => shortName(r.name));
+  rows.forEach((r, i) => {
+    const n = normalize(r.name);
+    const rule = CALC_RULES.find((c) => c.words.every((w) => n.includes(w)));
+    if (!rule) { noRule.push(r); return; }
+    // 같은 이름이 또 있으면 (소비기한이 다른 줄) 구분할 수 있게 소비기한을 붙임
+    const dup = names.filter((x) => x === names[i]).length > 1;
+    const label = names[i] + (dup ? ` (소비기한 ${r.exp})` : '');
+    lines.push(`${label} - ${r.box} BOX * ${rule.times} = ${r.box * rule.times}`);
+  });
+  return { lines, noRule };
+}
+
 // ---- 피킹리스트 읽기 ----
 // items: [{str, x, y, w, page}] (y는 위에서 아래로 커지는 값)
 // 머리글(품번·품명·BOX·소비기한)의 x 위치로 칸을 나눔
