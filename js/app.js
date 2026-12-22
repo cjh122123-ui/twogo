@@ -3,7 +3,7 @@
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs';
 import {
   parsePickingList, parseCertName, matchCert, storageOf, sortRows, outputName,
-  mergeDuplicates, findQuantity,
+  mergeDuplicates, findQuantity, calcLines,
 } from './logic.js';
 
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
@@ -160,6 +160,12 @@ async function run() {
         if (!same) { fontNote = true; r.notes.push('비슷한 글꼴로 씀'); }
       }
     }
+    // 맨 뒤 수량 계산 페이지 (기획서 6-10). 성적서가 없어 빠진 품목도 계산에는 넣음
+    const calc = calcLines(order.map((o) => o.row));
+    if (calc.lines.length) {
+      await addCalcPages(out, calc.lines);
+      calc.noRule.forEach((row) => results[pl.rows.indexOf(row)].notes.push('곱할 숫자가 없어 수량 계산에서 빠짐'));
+    }
     const bytes = await out.save();
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const a = document.createElement('a');
@@ -170,6 +176,34 @@ async function run() {
 
   renderTable(results, order, pl);
   showSummary({ results, toPut, fileName, kind, badNames, fontNote, pl });
+}
+
+// 계산 줄을 A4 페이지로 만들어 맨 뒤에 붙임.
+// PDF 기본 글꼴에는 한글이 없어서, 컴퓨터에 있는 한글 글꼴로 그림을 그려 넣음
+async function addCalcPages(out, lines) {
+  const W = 595.28, H = 841.89, SCALE = 300 / 72; // A4, 300dpi
+  const margin = 50, lineGap = 34, top = 80, maxSize = 15;
+  const perPage = Math.floor((H - top - margin) / lineGap);
+  for (let i = 0; i < lines.length; i += perPage) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(W * SCALE);
+    canvas.height = Math.round(H * SCALE);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(SCALE, SCALE);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#000';
+    const setSize = (n) => { ctx.font = `${n}px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`; };
+    lines.slice(i, i + perPage).forEach((text, j) => {
+      setSize(maxSize);
+      const w = ctx.measureText(text).width;
+      if (w > W - margin * 2) setSize(maxSize * (W - margin * 2) / w); // 긴 줄은 글자를 줄여 한 줄에 맞춤
+      ctx.fillText(text, margin, top + j * lineGap);
+    });
+    const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+    const img = await out.embedPng(await blob.arrayBuffer());
+    out.addPage([W, H]).drawImage(img, { x: 0, y: 0, width: W, height: H });
+  }
 }
 
 // 원래 숫자 위에 흰 칸을 덮고 새 숫자를 씀 (기획서 6-4)
